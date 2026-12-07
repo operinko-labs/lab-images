@@ -26,6 +26,11 @@ jobs:
           echo "REGISTRY=${REGISTRY}" >> "$GITHUB_ENV"
           echo "IMAGE=${REGISTRY}/operinko-labs/nginx-brotli" >> "$GITHUB_ENV"
 
+      # Floating tags move on every weekly rebuild, and Harbor's garbage
+      # collection then deletes the untagged build they left, taking any
+      # digest pinned to it. Each build also gets a dated tag that is never
+      # reused (first TAGS entry plus the UTC build time, alpine-202612070300):
+      # consumers pin that one, and Renovate steps from one to the next.
       - name: Build tag list
         id: tags
         run: |
@@ -35,6 +40,7 @@ jobs:
             [[ -z "$tag" || "$tag" == "#"* ]] && continue
             tags+=("${{ env.IMAGE }}:${tag}")
           done < nginx-brotli/alpine/TAGS
+          tags+=("${tags[0]}-$(date -u +%Y%m%d%H%M)")
           echo "first=${tags[0]}" >> "$GITHUB_OUTPUT"
           echo "extra=${tags[*]:1}" >> "$GITHUB_OUTPUT"
 
