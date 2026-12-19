@@ -1,4 +1,4 @@
-FROM php:8.5.13-fpm-alpine@sha256:c83323270caaa4ecd6c7289aea40e111bef912f2066a209a52b27bc405555035
+FROM php:8.5.14-fpm-alpine@sha256:5773ad51c021843cfb14c27c52b65ac090eb246ff49e46431379dee1b4cefe9c
 
 LABEL org.opencontainers.image.source="https://github.com/operinko-labs/lab-images" \
       org.opencontainers.image.description="Drupal PHP-FPM base image"
