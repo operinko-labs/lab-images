@@ -26,6 +26,8 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
+          # An empty base would compare HEAD with itself and build nothing.
+          : "${BASE_SHA:?}"
           # To a file first: a failing git diff in a process substitution would
           # read as "nothing changed".
           git diff -z --name-only --no-renames "${BASE_SHA}...HEAD" > "$RUNNER_TEMP/changed"
