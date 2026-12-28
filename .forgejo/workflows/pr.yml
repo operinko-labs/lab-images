@@ -1,0 +1,92 @@
+name: PR
+
+# No path filter: the check is required on main, so it has to report on every
+# pull request. Nothing is pushed, so no registry login and no secrets.
+on:
+  pull_request:
+
+jobs:
+  changes:
+    name: Find changed images
+    runs-on: ubuntu-latest
+    outputs:
+      dirs: ${{ steps.dirs.outputs.dirs }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+
+      # Every <image>/<variant> directory with a change since the merge base
+      # that still exists. "none" stands for no directory: Forgejo drops a job
+      # whose matrix is empty, and the job that needs it then waits for ever.
+      - name: Find changed image directories
+        id: dirs
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          # To a file first: a failing git diff in a process substitution would
+          # read as "nothing changed".
+          git diff -z --name-only --no-renames "${BASE_SHA}...HEAD" > "$RUNNER_TEMP/changed"
+          declare -A seen=()
+          dirs=()
+          while IFS= read -r -d "" path; do
+            [[ "$path" == [!.]*/*/* ]] || continue
+            rest="${path#*/}"
+            dir="${path%%/*}/${rest%%/*}"
+            [[ -d "$dir" && -z "${seen[$dir]:-}" ]] || continue
+            seen[$dir]=1
+            # The name goes into the JSON below as it is.
+            if [[ ! "$dir" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]]; then
+              printf "::error::unexpected image directory name: %q\n" "$dir"
+              exit 1
+            fi
+            dirs+=("\"$dir\"")
+          done < "$RUNNER_TEMP/changed"
+          [[ ${#dirs[@]} -gt 0 ]] || dirs=("\"none\"")
+          (IFS=,; echo "dirs=[${dirs[*]}]") | tee -a "$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ matrix.dir }}
+    needs: changes
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        dir: ${{ fromJson(needs.changes.outputs.dirs) }}
+    steps:
+      - name: Checkout
+        if: matrix.dir != 'none'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up Docker Buildx
+        if: matrix.dir != 'none'
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      - name: Build image
+        if: matrix.dir != 'none'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: ${{ matrix.dir }}
+          file: ${{ matrix.dir }}/Dockerfile
+          pull: true
+          push: false
+          platforms: linux/amd64
+
+  # The one required check: the build jobs are named per directory.
+  result:
+    name: Build changed images
+    needs: [changes, build]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check results
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          BUILD: ${{ needs.build.result }}
+        run: |
+          set -euo pipefail
+          echo "changes: $CHANGES, build: $BUILD"
+          [[ "$CHANGES" == success ]]
+          [[ "$BUILD" == success ]]
