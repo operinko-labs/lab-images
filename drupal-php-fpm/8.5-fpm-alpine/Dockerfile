@@ -106,6 +106,11 @@ RUN printf '%s\n' \
       'netsyslog.hostname = ${NETSYSLOG_HOSTNAME}' \
       > /usr/local/etc/php/conf.d/zz-netsyslog.ini
 
+# Keep function arguments out of stack traces: a failed Redis connection put
+# part of the Redis password in the logs. PHP defaults to Off without a php.ini.
+RUN echo 'zend.exception_ignore_args = On' \
+      > /usr/local/etc/php/conf.d/zz-exception-ignore-args.ini
+
 # Make drush (installed in vendor/bin) available globally
 ENV PATH="$PATH:/var/www/html/vendor/bin"
 
